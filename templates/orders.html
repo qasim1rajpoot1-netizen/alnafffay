@@ -1,0 +1,1 @@
+{% extends "base.html" %}{% block content %}<section class="section"><h1>My Orders</h1>{% for o in orders %}<div class="cartrow"><span>#{{o.id}} · {{o.created_at}}</span><b>Rs. {{ "%.0f"|format(o.total) }} · {{o.status}}</b></div>{% else %}<p>No orders yet.</p>{% endfor %}</section>{% endblock %}

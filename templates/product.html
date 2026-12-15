@@ -1,0 +1,2 @@
+{% extends "base.html" %}{% block content %}<section class="detail"><div class="fabric big">CLOTH</div><div><h1>{{p.name}}</h1><p>Quality: {{p.quality}}</p><p>Article: {{p.article}}</p><p>Color: {{p.color}}</p><h2>Rs. {{ "%.0f"|format(p.rate) }} / {{p.unit}}</h2>
+<form method="post" action="{{url_for('add_cart')}}"><input type="hidden" name="product_id" value="{{p.id}}"><label>Quantity</label><input type="number" name="quantity" min="1" value="1"><button class="btn">Add to Cart</button></form></div></section>{% endblock %}

@@ -1,0 +1,3 @@
+{% extends "base.html" %}{% block content %}<section class="formbox"><h1>Checkout</h1><form method="post">
+<input name="name" placeholder="Customer name" required><input name="phone" placeholder="Mobile number" required><input name="city" placeholder="City" required><textarea name="address" placeholder="Delivery address" required></textarea>
+<h3>Total: Rs. {{ "%.0f"|format(total) }}</h3><button class="btn">Place Order</button></form></section>{% endblock %}
