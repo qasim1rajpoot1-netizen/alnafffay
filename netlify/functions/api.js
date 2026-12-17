@@ -41,6 +41,7 @@ const ensureSeeded = async () => {
 };
 const productValues = (d) => ({
   name: text(d.name) || 'Unnamed Product', code: text(d.code), fabric: text(d.fabric), color: text(d.color),
+  colors: Array.isArray(d.colors) ? d.colors.map(c => ({ name: text(c.name), images: Array.isArray(c.images) ? c.images.filter(Boolean).slice(0,4) : [] })).filter(c => c.name || c.images.length) : undefined,
   thaan: num(d.thaan), suit: num(d.suit), sale_thaan: num(d.sale_thaan), sale_suit: num(d.sale_suit),
   image: text(d.image), description: text(d.description), sale_on: !!d.sale_on, new_arrival: !!d.new_arrival,
   stock: d.stock === undefined ? true : !!d.stock
