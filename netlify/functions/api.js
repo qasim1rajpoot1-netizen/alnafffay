@@ -278,7 +278,8 @@ export default async (req) => {
     if (!(await adminOnly(req))) return json({error:'Login required'},401);
     if (method === 'POST') {
       const d = await readJson(req);
-      const row = {id:1,name:text(d.name)||DEFAULT_SETTINGS.name,tagline:text(d.tagline)||DEFAULT_SETTINGS.tagline,wa:text(d.wa),phone:text(d.phone),ig:text(d.ig),email:text(d.email),owner:text(d.owner),about_title:text(d.about_title)||DEFAULT_SETTINGS.about_title,about_text:text(d.about_text)||DEFAULT_SETTINGS.about_text,location:text(d.location),address:text(d.address),hours:text(d.hours)};
+      const prev = (await s.get('settings',{type:'json'})) || {};
+      const row = {id:1,hero_image:d.hero_image === undefined ? text(prev.hero_image) : text(d.hero_image),name:text(d.name)||DEFAULT_SETTINGS.name,tagline:text(d.tagline)||DEFAULT_SETTINGS.tagline,wa:text(d.wa),phone:text(d.phone),ig:text(d.ig),email:text(d.email),owner:text(d.owner),about_title:text(d.about_title)||DEFAULT_SETTINGS.about_title,about_text:text(d.about_text)||DEFAULT_SETTINGS.about_text,location:text(d.location),address:text(d.address),hours:text(d.hours)};
       await s.setJSON('settings',row); return json(row);
     }
   }
