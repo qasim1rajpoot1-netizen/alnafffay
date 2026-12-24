@@ -321,7 +321,7 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&
 const IC={menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',search:'<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',cart:'<path d="M3 4h2l2.4 11h10.2L20 8H6.2"/><circle cx="9" cy="19.5" r="1.4"/><circle cx="17" cy="19.5" r="1.4"/>',heart:'<path d="M12 20s-7.5-4.6-9-9.5C2 6.800 5 4 8 4c1.800 0 3.200 1 4 2.300C12.800 5 14.200 4 16 4c3 0 6 2.800 5 6.500-1.500 4.900-9 9.500-9 9.500z"/>',home:'<path d="M3 11 12 3l9 8M5 9.500V21h14V9.500"/>',shop:'<path d="M4 8h16l-1 12H5zM8 8V6a4 4 0 0 1 8 0v2"/>',tag:'<path d="M3 12V4h8l10 10-8 8z"/><circle cx="8" cy="9" r="1.200"/>',user:'<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.500 3.600-7 8-7s8 2.500 8 7"/>',bolt:'<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',leaf:'<path d="M20 4C10 4 5 9 5 15c0 1.500.4 2.800 1 4 1 .5 2 1 3 1 6 0 11-5 11-16zM4 21c3-6 6-9 11-12"/>',shield:'<path d="M12 3 4 6v6c0 5 3.500 8 8 9 4.500-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/>',truck:'<path d="M2 6h11v10H2zM13 9h4l4 4v3h-8"/><circle cx="7" cy="18" r="1.800"/><circle cx="17" cy="18" r="1.800"/>',check:'<path d="m5 12 5 5 9-10"/>',info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.500v.1"/>',phone:'<path d="M5 4h4l2 5-2.500 1.500a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/>',swap:'<path d="M4 8h14l-3-3M20 16H6l3 3"/>'};
 const I=(n,s=22)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${IC[n]}</svg>`;
 const OPT=['Thaan (Per Meter)','Suit (Per Piece)'];
-let P=[],S={},productsReady=false,productsLoading=true,cart=JSON.parse(localStorage.getItem('an_cart')||'[]'),fav=JSON.parse(localStorage.getItem('an_fav')||'[]'),F='All',Q='',D={id:0,o:0,q:1,f:0},CK=[],AT='login',DONE=[];
+let P=[],S={},cart=JSON.parse(localStorage.getItem('an_cart')||'[]'),fav=JSON.parse(localStorage.getItem('an_fav')||'[]'),F='All',Q='',D={id:0,o:0,q:1,f:0},CK=[],AT='login',DONE=[];
 const saveC=()=>localStorage.setItem('an_cart',JSON.stringify(cart));
 const imgs=p=>{try{const a=JSON.parse(p.image);return(Array.isArray(a)?a:[a]).filter(Boolean)}catch(e){return p.image?[p.image]:[]}};
 const pr=(p,o)=>{const r=o?p.suit:p.thaan,s=o?p.sale_suit:p.sale_thaan,on=p.sale_on&&s>0;return{now:on?s:r,was:on?r:0}};
@@ -342,7 +342,7 @@ cs.forEach(c=>{if(seenC.has(c.dataset.go)){c.classList.add('seen');return}io?io.
 addEventListener('scroll',()=>{const h=document.querySelector('.hbg');if(h)h.style.setProperty('--py',Math.min(scrollY*.28,150)+'px')},{passive:true});
 function card(p){const x=pr(p,0),tg=!p.stock?'<span class="tag" style="background:#fde2e2;color:#a33">Out of Stock</span>':p.sale_on?'<span class="tag s">Sale</span>':p.new_arrival?'<span class="tag">New Arrival</span>':'';
 return `<article class="card rv" data-go="#/p/${p.id}"><div class="pic">${pic(p)?`<img src="${esc(pic(p))}" alt="${esc(p.name)}" loading="lazy">`:''}${tg}<button class="heart ${fav.includes(p.id)?'on':''}" data-fav="${p.id}" aria-label="Save">${I('heart',20)}</button></div><div class="nm">${esc(p.name)}</div><div class="pr"><b>${money(x.now)}</b>${x.was?`<s>${money(x.was)}</s>`:''}</div></article>`}
-function list(sale){if(productsLoading)return (sale?`<div class="hero sm"><small>LIMITED OFFER</small><h1>Sale</h1></div>`:heroH())+`<div class="list"><div class="loading">Loading fabrics…</div></div>`;let a=sale?P.filter(p=>p.sale_on):P;const fb=[...new Set(P.map(p=>(p.fabric||'').trim()).filter(Boolean))];
+function list(sale){let a=sale?P.filter(p=>p.sale_on):P;const fb=[...new Set(P.map(p=>(p.fabric||'').trim()).filter(Boolean))];
 if(F!=='All')a=a.filter(p=>(p.fabric||'').trim()===F);if(Q)a=a.filter(p=>(p.name+' '+p.code+' '+p.color).toLowerCase().includes(Q));
 return (sale?`<div class="hero sm"><small>LIMITED OFFER</small><h1>Sale</h1></div>`:heroH())
 +(fb.length>1?`<div class="chips">${['All',...fb].map(c=>`<button class="chip ${c===F?'on':''}" data-chip="${esc(c)}">${esc(c)}</button>`).join('')}</div>`:'')
@@ -420,11 +420,6 @@ if(AT==='signup'){if(p.length<6){m.className='msg e';m.textContent='Password mus
 else{const a=JSON.parse(localStorage.getItem(K)||'null');if(!a){m.className='msg e';m.textContent='No account found. Please sign up first.';return}
 if(a.id!==i||a.pass!==p){m.className='msg e';m.textContent='Incorrect email/phone or password.';return}localStorage.setItem('an_user',JSON.stringify({name:a.name,id:a.id}));location.hash='#/shop';render()}}});
 addEventListener('hashchange',()=>{const v=$('#v');v.classList.remove('pt');void v.offsetWidth;v.classList.add('pt');render()});
-(async()=>{
-// Render the shell immediately. Do not wait for products/API so the page is never blank.
-try{render()}catch(e){console.error('Initial render failed',e)}
-const CACHE='alnafay_products_v2';
-try{const c=JSON.parse(localStorage.getItem(CACHE)||'null');if(c&&Array.isArray(c.products)&&c.products.length){P=c.products;S=c.settings||{};productsLoading=false;productsReady=true;render()}}catch(e){}
-try{const r=await fetch('/api/bootstrap',{cache:'no-store'});if(!r.ok)throw new Error('load');const d=await r.json();P=(Array.isArray(d.products)?d.products:[]).map(p=>({...p,id:+p.id}));S=d.settings||{};localStorage.setItem(CACHE,JSON.stringify({products:P,settings:S,at:Date.now()}));productsLoading=false;productsReady=true;cart=cart.filter(c=>P.some(p=>p.id===c.id)).map(({img,...c})=>c);saveC();render()}catch(e){productsLoading=false;if(!productsReady){$('#v').innerHTML='<div class="empty">Could not load products. Please refresh the page and try again.</div>';return}render()}
-})();
+(async()=>{render();try{[P,S]=await Promise.all([fetch('/api/products').then(r=>r.json()),fetch('/api/settings').then(r=>r.json())])}catch(e){$('#v').innerHTML='<div class="empty">Could not load products. Please refresh the page and try again.</div>';return}
+P=P.map(p=>({...p,id:+p.id}));cart=cart.filter(c=>P.some(p=>p.id===c.id)).map(({img,...c})=>c);saveC();render()})();
 </script></body></html>

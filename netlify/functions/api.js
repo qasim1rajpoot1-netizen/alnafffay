@@ -11,7 +11,7 @@ const SEED_PRODUCT = {
   description: 'Premium black fabric. Four product views are shown on the card and product page.',
   sale_on: false, new_arrival: true, stock: true
 };
-const store = () => getStore({ name: 'alnafay', consistency: 'strong' });
+const store = () => getStore({ name: 'alnafay', consistency: 'eventual' });
 const json = (obj, status = 200, extra = {}) => Response.json(obj, { status, headers: extra });
 const text = (v) => v == null ? '' : String(v);
 const num = (v) => Number(v) || 0;
@@ -23,19 +23,6 @@ const listAll = async (kind) => {
   const { blobs } = await s.list({ prefix: `${kind}/` });
   const rows = await Promise.all(blobs.map(b => s.get(b.key, { type: 'json' })));
   return rows.filter(Boolean).sort((a,b) => (a.id||0)-(b.id||0));
-};
-const listProductsFast = async () => {
-  const s = store();
-  const cached = await s.get('indexes/products', { type: 'json' });
-  if (Array.isArray(cached)) return cached.sort((a,b) => (a.id||0)-(b.id||0));
-  const rows = await listAll('products');
-  await s.setJSON('indexes/products', rows);
-  return rows;
-};
-const refreshProductsIndex = async () => {
-  const rows = await listAll('products');
-  await store().setJSON('indexes/products', rows);
-  return rows;
 };
 const nextId = async (kind) => {
   const s = store();
@@ -50,7 +37,6 @@ const ensureSeeded = async () => {
   const id = await nextId('products');
   await s.setJSON(key('products', id), { id, ...SEED_PRODUCT });
   await s.setJSON('settings', DEFAULT_SETTINGS);
-  await s.setJSON('indexes/products', [{ id, ...SEED_PRODUCT }]);
   await s.set('meta/seeded', '1');
 };
 const productValues = (d) => ({
@@ -181,25 +167,20 @@ export default async (req) => {
 
   await ensureSeeded();
 
-  if (resource === 'bootstrap' && method === 'GET') {
-    const [products, settings] = await Promise.all([listProductsFast(), s.get('settings', { type:'json' })]);
-    return json({products, settings: settings || DEFAULT_SETTINGS}, 200, {'Cache-Control':'no-store'});
-  }
-
   if (resource === 'products') {
-    if (method === 'GET' && !idPart) return json(await listProductsFast(), 200, {'Cache-Control':'no-store'});
+    if (method === 'GET' && !idPart) return json(await listAll('products'));
     if (!(await adminOnly(req))) return json({error:'Login required'},401);
     if (method === 'POST' && !idPart) {
       const id = await nextId('products');
       const row = {id, ...productValues(await readJson(req))};
-      await s.setJSON(key('products',id),row); await refreshProductsIndex(); return json(row,201);
+      await s.setJSON(key('products',id),row); return json(row,201);
     }
     if (id && method === 'PUT') {
       if (!(await s.get(key('products',id)))) return bad('Product not found',404);
       const row = {id, ...productValues(await readJson(req))};
-      await s.setJSON(key('products',id),row); await refreshProductsIndex(); return json(row);
+      await s.setJSON(key('products',id),row); return json(row);
     }
-    if (id && method === 'DELETE') { await s.delete(key('products',id)); await refreshProductsIndex(); return json({ok:true}); }
+    if (id && method === 'DELETE') { await s.delete(key('products',id)); return json({ok:true}); }
   }
 
   if (resource === 'orders') {
