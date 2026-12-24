@@ -113,11 +113,14 @@ tr[hidden]{display:none}
 <div class="field"><label>Offer Name</label><input id="ofName" maxlength="80"></div>
 <div class="field"><label>Offer Type</label><select id="ofType"><option value="bxgy">Buy X Get Y Free</option><option value="percent">Percent OFF</option><option value="flat">Rupees OFF</option></select></div>
 <div class="field"><label>Discount (% or Rs.)</label><input id="ofValue" type="number" min="1"></div>
+<div class="field"><label>Original Price (Rs.)</label><input id="ofOrig" type="number" min="0" placeholder="Empty = product price"></div>
+<div class="field"><label>Offer Price (Rs.)</label><input id="ofFinal" type="number" min="1"></div>
 <div class="field"><label>Buy (pieces)</label><input id="ofBuy" type="number" min="1" value="2"></div>
 <div class="field"><label>Free (pieces)</label><input id="ofFree" type="number" min="1" value="1"></div>
 <div class="field"><label>Applies To</label><select id="ofApplies"><option value="suit">Suit</option><option value="thaan">Thaan</option></select></div>
 <div class="field"><label>Start Date</label><input id="ofStart" type="date"></div>
 <div class="field"><label>End Date</label><input id="ofEnd" type="date"></div></div>
+<div id="ofCalc" style="font-weight:700;margin:10px 0"></div>
 <p><label><input id="ofOn" type="checkbox" checked> Offer On</label></p><h3>Products</h3><p><label><input type="checkbox" onchange="document.querySelectorAll('.ofp').forEach(c=>c.checked=this.checked)"> Select all</label></p><div id="ofProducts"></div>
 <div class="actions"><button class="btn" onclick="saveOffer()">Save Offer</button><button class="btn light" onclick="editOffer()">Clear</button></div></div>
 <div class="panel"><h2>Your Offers</h2><div id="ofList"></div></div></section><section id="sales" class="section" hidden><div class="panel"><h2>Sale & Pricing</h2><p>Set regular prices, sale prices and sale ON/OFF for every product.</p><div class="table-wrap"><table class="table"><thead><tr><th>Product</th><th>Regular Prices</th><th>Sale Prices</th><th>Sale</th><th>Action</th></tr></thead><tbody id="saleRows"></tbody></table></div></div></section>
@@ -142,9 +145,9 @@ let offers=[],ofId=0;
 function renderOffers(){const picked=[...document.querySelectorAll('.ofp:checked')].map(c=>+c.value);
 $('ofProducts').innerHTML=products.map(p=>`<label style="display:block;padding:4px 0"><input type="checkbox" class="ofp" value="${+p.id}" ${picked.includes(+p.id)?'checked':''}> ${esc(p.name)} <small>${esc(p.code)}</small></label>`).join('');
 $('ofList').innerHTML=offers.map(o=>`<p><b>${esc(o.name)}</b> · ${o.type==='percent'?(+o.value)+'% OFF':o.type==='flat'?'Rs. '+(+o.value)+' OFF':'Buy '+(+o.buy)+' Get '+(+o.free)} · ${o.products.length} products · ${esc(o.start||'now')} → ${esc(o.end||'no end')} · <b>${o.on?'On':'Off'}</b><br><button class="btn light" onclick="editOffer(${+o.id})">Edit</button> <button class="btn light" onclick="toggleOffer(${+o.id})">${o.on?'Turn Off':'Turn On'}</button> <button class="btn light" onclick="deleteOffer(${+o.id})">Delete</button></p>`).join('')||'<p>No offers yet.</p>';}
-function editOffer(id){const o=offers.find(x=>x.id===id)||{};ofId=o.id||0;$('ofName').value=o.name||'';$('ofType').value=o.type||'bxgy';$('ofValue').value=o.value||'';$('ofBuy').value=o.buy||2;$('ofFree').value=o.free||1;$('ofApplies').value=o.applies==='thaan'?'thaan':'suit';$('ofStart').value=o.start||'';$('ofEnd').value=o.end||'';$('ofOn').checked=o.on!==false;document.querySelectorAll('.ofp').forEach(c=>c.checked=(o.products||[]).includes(+c.value));if(id)scrollTo(0,0)}
+function editOffer(id){const o=offers.find(x=>x.id===id)||{};ofId=o.id||0;$('ofName').value=o.name||'';$('ofType').value=o.type||'bxgy';$('ofValue').value=o.value||'';$('ofOrig').value=o.original||'';$('ofBuy').value=o.buy||2;$('ofFree').value=o.free||1;$('ofApplies').value=o.applies==='thaan'?'thaan':'suit';$('ofStart').value=o.start||'';$('ofEnd').value=o.end||'';$('ofOn').checked=o.on!==false;document.querySelectorAll('.ofp').forEach(c=>c.checked=(o.products||[]).includes(+c.value));calcOffer();if(id)scrollTo(0,0)}
 async function putOffers(list){try{offers=await api('/offers',{method:'POST',body:JSON.stringify({offers:list})});renderOffers();return true}catch(e){alert(e.message);return false}}
-async function saveOffer(){const o={id:ofId||Date.now(),name:$('ofName').value.trim(),type:$('ofType').value,value:+$('ofValue').value,buy:+$('ofBuy').value,free:+$('ofFree').value,applies:$('ofApplies').value,start:$('ofStart').value,end:$('ofEnd').value,on:$('ofOn').checked,products:[...document.querySelectorAll('.ofp:checked')].map(c=>+c.value)};
+async function saveOffer(){const o={id:ofId||Date.now(),name:$('ofName').value.trim(),type:$('ofType').value,value:+$('ofValue').value,original:+$('ofOrig').value||0,buy:+$('ofBuy').value,free:+$('ofFree').value,applies:$('ofApplies').value,start:$('ofStart').value,end:$('ofEnd').value,on:$('ofOn').checked,products:[...document.querySelectorAll('.ofp:checked')].map(c=>+c.value)};
 if(!o.name)return alert('Write the offer name');
 if(!o.products.length)return alert('Tick at least one product in the Products list');
 if(o.type!=='bxgy'&&!(o.value>0))return alert('Write the discount (% or Rs.)');
@@ -152,7 +155,18 @@ if(o.start&&o.end&&o.end<o.start)return alert('End date is before start date');
 if(await putOffers(ofId?offers.map(x=>x.id===ofId?o:x):[...offers,o])){editOffer();alert('Offer saved')}}
 function toggleOffer(id){putOffers(offers.map(o=>o.id===id?{...o,on:!o.on}:o))}
 function deleteOffer(id){if(confirm('Delete this offer?')){if(ofId===id)editOffer();putOffers(offers.filter(o=>o.id!==id))}}
-async function loadAll(){try{products=await api('/products');orders=await api('/orders');customers=await api('/customers');const settings=await api('/settings');fillSettings(settings);offers=await api('/offers');renderOffers();if(!seenOrdersInitialized && !localStorage.getItem('alnafay_seen_order_ids')){orders.forEach(o=>seenOrderIds.add(Number(o.id)));saveSeenOrders();seenOrdersInitialized=true}else{seenOrdersInitialized=true}render();updateOrderNotice();}catch(e){if(e.message==='Login required')return;alert('Backend connection failed. Please try again.\n\n'+e.message)}}
+function calcOffer(src){const t=$('ofType').value,o=+$('ofOrig').value,out=$('ofCalc');
+for(const id of ['ofValue','ofOrig','ofFinal'])$(id).closest('.field').hidden=t==='bxgy';
+for(const id of ['ofBuy','ofFree'])$(id).closest('.field').hidden=t!=='bxgy';
+if(t==='bxgy'){out.textContent='';return}
+if(src==='ofFinal'&&o){const f=+$('ofFinal').value;if(f>0&&f<o)$('ofValue').value=t==='flat'?o-f:+((o-f)*100/o).toFixed(2)}
+const v=+$('ofValue').value,price=r=>Math.max(1,Math.round(t==='flat'?r-v:r*(100-v)/100)),line=r=>`Original Rs. ${r} − discount Rs. ${r-price(r)} = Offer price Rs. ${price(r)}`;
+if(src!=='ofFinal')$('ofFinal').value=o&&v?price(o):'';
+const k=$('ofApplies').value==='thaan'?'thaan':'suit';
+out.innerHTML=!v?'Write the discount to see the final price.':o?line(o):[...document.querySelectorAll('.ofp:checked')].map(c=>{const p=products.find(x=>+x.id===+c.value);return p?esc(p.name)+': '+line(+p[k]||0):''}).join('<br>')||'Tick products, or write an original price.'}
+document.addEventListener('input',e=>{if(e.target.closest('#offers'))calcOffer(e.target.id)});
+document.addEventListener('change',e=>{if(e.target.closest('#offers'))calcOffer(e.target.id)});
+async function loadAll(){try{products=await api('/products');orders=await api('/orders');customers=await api('/customers');const settings=await api('/settings');fillSettings(settings);offers=await api('/offers');renderOffers();calcOffer();if(!seenOrdersInitialized && !localStorage.getItem('alnafay_seen_order_ids')){orders.forEach(o=>seenOrderIds.add(Number(o.id)));saveSeenOrders();seenOrdersInitialized=true}else{seenOrdersInitialized=true}render();updateOrderNotice();}catch(e){if(e.message==='Login required')return;alert('Backend connection failed. Please try again.\n\n'+e.message)}}
 function saveSeenOrders(){try{localStorage.setItem('alnafay_seen_order_ids',JSON.stringify([...seenOrderIds]))}catch(e){}}
 function updateOrderNotice(){const unseen=orders.filter(o=>!seenOrderIds.has(Number(o.id)));const badge=$('orderBadge'),notice=$('orderNotice'),txt=$('orderNoticeText');if(badge){badge.textContent=unseen.length;badge.classList.toggle('show',unseen.length>0)}if(notice){notice.classList.toggle('show',unseen.length>0);if(unseen.length){const newest=unseen[0];txt.textContent=unseen.length===1?`🔔 New order received — Order #${newest.id}`:`🔔 ${unseen.length} new orders received — latest Order #${newest.id}`}}}
 function markOrdersSeen(){orders.forEach(o=>seenOrderIds.add(Number(o.id)));saveSeenOrders();updateOrderNotice()}

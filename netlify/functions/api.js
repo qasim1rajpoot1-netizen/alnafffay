@@ -179,8 +179,8 @@ export default async (req) => {
     if (method === 'POST') {
       const d = await readJson(req);
       if (!Array.isArray(d.offers)) return bad('Invalid offers',400);
-      const rows = d.offers.slice(0,50).map(o => ({ id: num(o.id), name: text(o.name).trim().slice(0,80), type: ['percent','flat'].includes(o.type) ? o.type : 'bxgy', value: num(o.value), buy: Math.trunc(num(o.buy)), free: Math.trunc(num(o.free)), applies: o.applies === 'thaan' ? 'thaan' : 'suit', products: Array.isArray(o.products) ? o.products.map(num) : [], start: text(o.start), end: text(o.end), on: !!o.on }));
-      if (rows.some(o => !o.name || (isBuyGet(o) ? o.buy < 1 || o.free < 1 || o.buy + o.free > 20 : o.value <= 0 || (o.type === 'percent' && o.value > 90)) || !o.products.length)) return bad('Check the offer: name, discount or Buy/Free, and at least one product are needed',400);
+      const rows = d.offers.slice(0,50).map(o => ({ id: num(o.id), name: text(o.name).trim().slice(0,80), type: ['percent','flat'].includes(o.type) ? o.type : 'bxgy', value: num(o.value), original: Math.max(0,num(o.original)), buy: Math.trunc(num(o.buy)), free: Math.trunc(num(o.free)), applies: o.applies === 'thaan' ? 'thaan' : 'suit', products: Array.isArray(o.products) ? o.products.map(num) : [], start: text(o.start), end: text(o.end), on: !!o.on }));
+      if (rows.some(o => !o.name || (isBuyGet(o) ? o.buy < 1 || o.free < 1 || o.buy + o.free > 20 : o.value <= 0 || (o.type === 'percent' && o.value > 90) || (o.type === 'flat' && o.original > 0 && o.value >= o.original)) || !o.products.length)) return bad('Check the offer: name, discount or Buy/Free, and at least one product are needed',400);
       await s.setJSON('offers',rows); return json(rows);
     }
   }
@@ -217,7 +217,9 @@ export default async (req) => {
           const found = picks.map(k => products.find(x => Number(x.id) === num(k.id)));
           if (!o || picks.length !== (isBuyGet(o) ? o.buy + o.free : 1) || found.some(p => !p || p.stock === false || !o.products.includes(Number(p.id)))) { expired = true; return {unit_price:0,quantity:0}; }
           const prices = found.map(p => { const r = Number(o.applies === 'thaan' ? p.thaan : p.suit), sp = Number(o.applies === 'thaan' ? p.sale_thaan : p.sale_suit); return p.sale_on && sp > 0 && sp < r ? sp : r; }).sort((a,b) => a-b);
-          const unit = isBuyGet(o) ? prices.slice(o.free).reduce((a,v) => a+v,0) : Math.min(prices[0], Math.max(1, Math.round(o.type === 'flat' ? Number(o.applies === 'thaan' ? found[0].thaan : found[0].suit) - o.value : Number(o.applies === 'thaan' ? found[0].thaan : found[0].suit) * (100 - o.value) / 100)));
+          const base = o.original > 0 ? o.original : Number(o.applies === 'thaan' ? found[0].thaan : found[0].suit);
+          const off = Math.max(1, Math.round(o.type === 'flat' ? base - o.value : base * (100 - o.value) / 100));
+          const unit = isBuyGet(o) ? prices.slice(o.free).reduce((a,v) => a+v,0) : o.original > 0 ? off : Math.min(prices[0], off);
           return {product_id:num(picks[0].id), product:`${isBuyGet(o) ? `Buy ${o.buy} Get ${o.free} Free` : o.type === 'flat' ? `Rs. ${o.value} OFF` : `${o.value}% OFF`} - ${o.name}`, tone:'', option:`${o.applies === 'thaan' ? 'Thaan' : 'Suit'}: ${found.map((p,n) => `${p.name} (${text(picks[n].color)})`).join(', ')}`, unit_price:unit, quantity:Math.max(1,Math.trunc(num(i.quantity))||1)};
         }
         const p = products.find(x => Number(x.id) === Number(i.product_id));
