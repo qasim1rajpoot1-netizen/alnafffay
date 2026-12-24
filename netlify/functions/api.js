@@ -42,7 +42,6 @@ const ensureSeeded = async () => {
 // Offer dates follow Pakistan time (UTC+5).
 const today = () => new Date(Date.now() + 5*3600000).toISOString().slice(0,10);
 const liveOffer = (o) => o.on && (!o.start || o.start <= today()) && (!o.end || o.end >= today());
-const offerPrice = (regular, o) => Math.max(1, Math.round(o.type === 'flat' ? regular - o.value : regular * (100 - o.value) / 100));
 const productValues = (d) => ({
   name: text(d.name) || 'Unnamed Product', code: text(d.code), fabric: text(d.fabric), color: text(d.color),
   colors: Array.isArray(d.colors) ? d.colors.map(c => ({ name: text(c.name), images: Array.isArray(c.images) ? c.images.filter(Boolean).slice(0,4) : [] })).filter(c => c.name || c.images.length) : undefined,
@@ -179,8 +178,8 @@ export default async (req) => {
     if (method === 'POST') {
       const d = await readJson(req);
       if (!Array.isArray(d.offers)) return bad('Invalid offers',400);
-      const rows = d.offers.slice(0,50).map(o => ({ id: num(o.id), name: text(o.name).trim().slice(0,80), type: o.type === 'flat' ? 'flat' : 'percent', value: num(o.value), applies: ['thaan','suit'].includes(o.applies) ? o.applies : 'both', products: Array.isArray(o.products) ? o.products.map(num) : [], start: text(o.start), end: text(o.end), on: !!o.on }));
-      if (rows.some(o => !o.name || o.value <= 0 || (o.type === 'percent' && o.value > 90) || !o.products.length)) return bad('Name, discount (max 90%) and products are required',400);
+      const rows = d.offers.slice(0,50).map(o => ({ id: num(o.id), name: text(o.name).trim().slice(0,80), buy: Math.trunc(num(o.buy)), free: Math.trunc(num(o.free)), applies: o.applies === 'thaan' ? 'thaan' : 'suit', products: Array.isArray(o.products) ? o.products.map(num) : [], start: text(o.start), end: text(o.end), on: !!o.on }));
+      if (rows.some(o => !o.name || o.buy < 1 || o.free < 1 || o.buy + o.free > 20 || !o.products.length)) return bad('Name, Buy, Free and products are required',400);
       await s.setJSON('offers',rows); return json(rows);
     }
   }
@@ -210,16 +209,24 @@ export default async (req) => {
       if (!items.length) return bad('No items in order',400);
       const products = await listAll('products');
       const offers = ((await s.get('offers',{type:'json'})) || []).filter(liveOffer);
+      let expired = false;
       const clean = items.map(i => {
+        if (i.deal) {
+          const o = offers.find(x => x.id === num(i.deal)), picks = Array.isArray(i.picks) ? i.picks.slice(0,20) : [];
+          const found = picks.map(k => products.find(x => Number(x.id) === num(k.id)));
+          if (!o || !o.buy || picks.length !== o.buy + o.free || found.some(p => !p || p.stock === false || !o.products.includes(Number(p.id)))) { expired = true; return {unit_price:0,quantity:0}; }
+          const prices = found.map(p => { const r = Number(o.applies === 'thaan' ? p.thaan : p.suit), sp = Number(o.applies === 'thaan' ? p.sale_thaan : p.sale_suit); return p.sale_on && sp > 0 && sp < r ? sp : r; }).sort((a,b) => a-b);
+          return {product_id:num(picks[0].id), product:`Buy ${o.buy} Get ${o.free} Free - ${o.name}`, tone:'', option:`${o.applies === 'thaan' ? 'Thaan' : 'Suit'}: ${found.map((p,n) => `${p.name} (${text(picks[n].color)})`).join(', ')}`, unit_price:prices.slice(o.free).reduce((a,v) => a+v,0), quantity:Math.max(1,Math.trunc(num(i.quantity))||1)};
+        }
         const p = products.find(x => Number(x.id) === Number(i.product_id));
         const opt = text(i.option);
         const isSuit = opt.toLowerCase().includes('suit');
         const regular = p ? Number(isSuit ? p.suit : p.thaan) : num(i.unit_price);
         const sale = p ? Number(isSuit ? p.sale_suit : p.sale_thaan) : 0;
         let unit = p && p.sale_on && sale > 0 && sale < regular ? sale : regular;
-        if (p) for (const o of offers) if (o.products.includes(Number(p.id)) && (o.applies === 'both' || o.applies === (isSuit ? 'suit' : 'thaan'))) unit = Math.min(unit, offerPrice(regular, o));
         return {product_id:num(i.product_id),product:text(i.product || (p&&p.name)),tone:text(i.tone),option:opt,unit_price:unit,quantity:Math.max(1,Math.trunc(num(i.quantity))||1)};
       });
+      if (expired) return bad('This offer is no longer available',400);
       const total = clean.reduce((a,i)=>a+i.unit_price*i.quantity,0);
       const qty = clean.reduce((a,i)=>a+i.quantity,0);
       const id = await nextId('orders');
