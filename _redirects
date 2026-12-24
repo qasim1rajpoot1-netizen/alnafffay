@@ -1,2 +1,3 @@
+/admin/login /admin_login.html 302
 /admin /admin_login.html 200
 /api/* /.netlify/functions/api/:splat 200
