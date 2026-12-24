@@ -39,6 +39,10 @@ const ensureSeeded = async () => {
   await s.setJSON('settings', DEFAULT_SETTINGS);
   await s.set('meta/seeded', '1');
 };
+// Offer dates follow Pakistan time (UTC+5).
+const today = () => new Date(Date.now() + 5*3600000).toISOString().slice(0,10);
+const liveOffer = (o) => o.on && (!o.start || o.start <= today()) && (!o.end || o.end >= today());
+const offerPrice = (regular, o) => Math.max(1, Math.round(o.type === 'flat' ? regular - o.value : regular * (100 - o.value) / 100));
 const productValues = (d) => ({
   name: text(d.name) || 'Unnamed Product', code: text(d.code), fabric: text(d.fabric), color: text(d.color),
   colors: Array.isArray(d.colors) ? d.colors.map(c => ({ name: text(c.name), images: Array.isArray(c.images) ? c.images.filter(Boolean).slice(0,4) : [] })).filter(c => c.name || c.images.length) : undefined,
@@ -167,6 +171,20 @@ export default async (req) => {
 
   await ensureSeeded();
 
+  if (resource === 'offers' && !idPart) {
+    const all = (await s.get('offers',{type:'json'})) || [];
+    const admin = await adminOnly(req);
+    if (method === 'GET') return json(admin ? all : all.filter(liveOffer));
+    if (!admin) return json({error:'Login required'},401);
+    if (method === 'POST') {
+      const d = await readJson(req);
+      if (!Array.isArray(d.offers)) return bad('Invalid offers',400);
+      const rows = d.offers.slice(0,50).map(o => ({ id: num(o.id), name: text(o.name).trim().slice(0,80), type: o.type === 'flat' ? 'flat' : 'percent', value: num(o.value), applies: ['thaan','suit'].includes(o.applies) ? o.applies : 'both', products: Array.isArray(o.products) ? o.products.map(num) : [], start: text(o.start), end: text(o.end), on: !!o.on }));
+      if (rows.some(o => !o.name || o.value <= 0 || (o.type === 'percent' && o.value > 90) || !o.products.length)) return bad('Name, discount (max 90%) and products are required',400);
+      await s.setJSON('offers',rows); return json(rows);
+    }
+  }
+
   if (resource === 'products') {
     if (method === 'GET' && !idPart) return json(await listAll('products'));
     if (!(await adminOnly(req))) return json({error:'Login required'},401);
@@ -191,13 +209,15 @@ export default async (req) => {
       const items = Array.isArray(d.items) ? d.items.slice(0,50) : [];
       if (!items.length) return bad('No items in order',400);
       const products = await listAll('products');
+      const offers = ((await s.get('offers',{type:'json'})) || []).filter(liveOffer);
       const clean = items.map(i => {
         const p = products.find(x => Number(x.id) === Number(i.product_id));
         const opt = text(i.option);
         const isSuit = opt.toLowerCase().includes('suit');
         const regular = p ? Number(isSuit ? p.suit : p.thaan) : num(i.unit_price);
         const sale = p ? Number(isSuit ? p.sale_suit : p.sale_thaan) : 0;
-        const unit = p && p.sale_on && sale > 0 ? sale : regular;
+        let unit = p && p.sale_on && sale > 0 && sale < regular ? sale : regular;
+        if (p) for (const o of offers) if (o.products.includes(Number(p.id)) && (o.applies === 'both' || o.applies === (isSuit ? 'suit' : 'thaan'))) unit = Math.min(unit, offerPrice(regular, o));
         return {product_id:num(i.product_id),product:text(i.product || (p&&p.name)),tone:text(i.tone),option:opt,unit_price:unit,quantity:Math.max(1,Math.trunc(num(i.quantity))||1)};
       });
       const total = clean.reduce((a,i)=>a+i.unit_price*i.quantity,0);

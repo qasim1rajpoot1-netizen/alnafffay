@@ -331,7 +331,11 @@ const OPT=['Suit (Per Piece)','Thaan (Per Meter)'];
 let P=[],S={},DATA_READY=false,DATA_ERROR=false,cart=JSON.parse(localStorage.getItem('an_cart')||'[]'),fav=JSON.parse(localStorage.getItem('an_fav')||'[]'),F='All',Q='',D={id:0,o:0,q:1,f:0,c:0},CK=[],AT='login',DONE=[];
 const saveC=()=>localStorage.setItem('an_cart',JSON.stringify(cart));
 const imgs=p=>{try{const a=JSON.parse(p.image);return(Array.isArray(a)?a:[a]).filter(Boolean)}catch(e){return p.image?[p.image]:[]}};
-const pr=(p,o)=>{const suit=o===0,r=suit?p.suit:p.thaan,s=suit?p.sale_suit:p.sale_thaan,on=p.sale_on&&s>0;return{now:on?s:r,was:on?r:0}};
+let O=[];const day=()=>new Date(Date.now()+18e6).toISOString().slice(0,10),
+pr=(p,o)=>{const suit=o===0,r=+(suit?p.suit:p.thaan)||0,s=+(suit?p.sale_suit:p.sale_thaan)||0;let now=p.sale_on&&s>0&&s<r?s:r,of=null;const d=day();
+for(const f of O){if(!f.on||(f.start&&f.start>d)||(f.end&&f.end<d)||!f.products.includes(+p.id)||(f.applies!=='both'&&f.applies!==(suit?'suit':'thaan')))continue;const v=Math.max(1,Math.round(f.type==='flat'?r-f.value:r*(100-f.value)/100));if(v<now){now=v;of=f}}
+return{now,was:now<r?r:0,of}},
+deal=p=>{const x=pr(p,0),y=pr(p,1),z=x.was?x:y.was?y:null;return z?(z.of?(z.of.type==='flat'?'Rs. '+z.of.value+' OFF':z.of.value+'% OFF'):'Sale'):''};
 const pColors=p=>Array.isArray(p.colors)&&p.colors.length?p.colors:[{name:p.color||'Default',images:imgs(p)}];
 const activeColor=p=>pColors(p)[Math.min(D.c||0,pColors(p).length-1)]||{name:p.color||'',images:imgs(p)};
 const activeImgs=p=>Array.isArray(p.colors)&&p.colors.length?(activeColor(p).images||[]):imgs(p);
@@ -350,11 +354,11 @@ return `<div class="hero hx"><div class="hbg"></div><div class="hdust" aria-hidd
 function revealCards(){const cs=[...document.querySelectorAll('.list .card.rv')];if(!cs.length)return;let n=0;const show=(el,d)=>{el.style.setProperty('--d',d+'s');el.classList.add('in')};const io='IntersectionObserver' in window?new IntersectionObserver(es=>{let k=0;es.forEach(x=>{if(x.isIntersecting){const id=x.target.dataset.go;if(seenC.has(id))x.target.classList.add('seen');else{seenC.add(id);show(x.target,(k++%4)*.1)}io.unobserve(x.target)}})},{threshold:.1,rootMargin:'0px 0px -4% 0px'}):null;
 cs.forEach(c=>{if(seenC.has(c.dataset.go)){c.classList.add('seen');return}io?io.observe(c):show(c,(n++%4)*.1)});setTimeout(()=>cs.forEach(c=>c.classList.add('seen')),7000)}
 addEventListener('scroll',()=>{const h=document.querySelector('.hbg');if(h)h.style.setProperty('--py',Math.min(scrollY*.28,150)+'px')},{passive:true});
-function card(p){const x=pr(p,0),first=(pColors(p)[0]?.images||[])[0]||pic(p),tg=!p.stock?'<span class="tag" style="background:#fde2e2;color:#a33">Out of Stock</span>':p.sale_on?'<span class="tag s">Sale</span>':p.new_arrival?'<span class="tag">New Arrival</span>':'';
+function card(p){const x=pr(p,0),first=(pColors(p)[0]?.images||[])[0]||pic(p),tg=!p.stock?'<span class="tag" style="background:#fde2e2;color:#a33">Out of Stock</span>':deal(p)?`<span class="tag s">${deal(p)}</span>`:p.new_arrival?'<span class="tag">New Arrival</span>':'';
 return `<article class="card rv" data-go="#/p/${p.id}"><div class="pic">${first?`<img src="${esc(first)}" alt="${esc(p.name)}" loading="lazy">`:''}${tg}<button class="heart ${fav.includes(p.id)?'on':''}" data-fav="${p.id}" aria-label="Save">${I('heart',20)}</button></div><div class="nm">${esc(p.name)}</div><div class="pr"><b>${money(x.now)}</b>${x.was?`<s>${money(x.was)}</s>`:''}</div></article>`}
-function list(sale){let a=sale?P.filter(p=>p.sale_on):P;const fb=[...new Set(P.map(p=>(p.fabric||'').trim()).filter(Boolean))];
+function list(sale){let a=sale?P.filter(p=>deal(p)):P;const fb=[...new Set(P.map(p=>(p.fabric||'').trim()).filter(Boolean))];
 if(F!=='All')a=a.filter(p=>(p.fabric||'').trim()===F);if(Q)a=a.filter(p=>(p.name+' '+p.code+' '+p.color+' '+pColors(p).map(c=>c.name).join(' ')).toLowerCase().includes(Q));
-return (sale?`<div class="hero sm"><small>LIMITED OFFER</small><h1>Sale</h1></div>`:heroH())
+return (sale?`<div class="hero sm"><small>LIMITED OFFER</small><h1>Sale</h1></div>`:heroH().replace('<div class="trust">',O.map(f=>`<div style="margin:14px;padding:18px;border-radius:14px;background:#0B1620;color:#fff;border:1px solid #C8A25E;text-align:center"><div style="color:#C8A25E;font-weight:700;font-size:22px">${f.type==='flat'?'Rs. '+(+f.value)+' OFF':(+f.value)+'% OFF'}</div><div style="margin:4px 0 12px">${esc(f.name)}${f.end?' · till '+esc(f.end):''}</div><button class="b f" data-go="#/sale">Shop Offer</button></div>`).join('')+'<div class="trust">'))
 +(fb.length>1?`<div class="chips">${['All',...fb].map(c=>`<button class="chip ${c===F?'on':''}" data-chip="${esc(c)}">${esc(c)}</button>`).join('')}</div>`:'')
 +`<div class="list">${a.length?a.map(card).join(''):(!DATA_READY?`<div class="empty"><div style="font-size:15px;opacity:.75">Loading collection…</div></div>`:`<div class="empty">${sale?'No sale items right now.':'No fabrics found.'}</div>`)}</div>`}
 function detail(id,f){const p=P.find(x=>x.id===id);if(!p)return `<div class="empty">Product not found.<br><br><button class="b f" data-go="#/shop">Back to Shop</button></div>`;
@@ -363,7 +367,7 @@ return `<div class="bc"><a data-go="#/shop">Home</a>›<a data-go="#/shop">Shop<
 <div class="gal ${ord.length<2?'one':''}">${ord.map(s=>`<div><img src="${esc(s)}" alt=""></div>`).join('')||'<div></div>'}</div>
 <div class="pd">${im.length>1?`<div class="dots" style="margin:14px 0">${im.slice(0,4).map((s,i)=>`<button class="dot ${i===D.f?'on':''}" data-th="${i}"><img src="${esc(s)}" alt=""></button>`).join('')}</div>`:''}
 <div class="br">${brand()}</div><div class="nm" style="font-size:22px">${esc(p.name)}</div><div class="sku">SKU: ${esc(p.code||'—')}</div>
-<div class="pr"><b style="font-size:28px">${money(x.now)}</b>${x.was?`<s>${money(x.was)}</s>`:''}<span class="st ${p.stock?'':'no'}">${p.stock?'In Stock':'Out of Stock'}</span></div></div>
+<div class="pr"><b style="font-size:28px">${money(x.now)}</b>${x.was?`<s>${money(x.was)}</s>`:''}<span class="st ${p.stock?'':'no'}">${p.stock?'In Stock':'Out of Stock'}</span></div>${x.was?`<div style="color:#1a7f4b;font-weight:700;margin-top:6px">You save ${money(x.was-x.now)}${x.of?' · '+esc(x.of.name)+(x.of.end?' (till '+esc(x.of.end)+')':''):''}</div>`:''}</div>
 <div class="sec"><h4>Select Color</h4><div class="chips">${colors.map((c,i)=>`<button class="chip ${i===D.c?'on':''}" data-color="${i}">${esc(c.name)}</button>`).join('')}</div></div>
 <div class="sec"><h4>Select Option</h4>${OPT.map((o,i)=>`<button class="pill ${D.o===i?'on':''}" data-opt="${i}">${o}</button>`).join('')}</div>
 <div class="sec" style="border:0;padding-top:0"><h4>Quantity</h4><div class="qty"><div class="qb"><button data-q="-1">−</button><span>${D.q}</span><button data-q="1">+</button></div><small style="color:var(--mu)">${D.q} × ${money(x.now)} = ${money(x.now*D.q)}</small></div></div>
@@ -438,7 +442,7 @@ addEventListener('hashchange',()=>{const v=$('#v');v.classList.remove('pt');void
     const cached=JSON.parse(localStorage.getItem('an_products_cache_v1')||'null');
     if(cached&&Array.isArray(cached.products)){
       P=cached.products.map(p=>({...p,id:+p.id}));
-      S=cached.settings||{}; DATA_READY=true; render();
+      S=cached.settings||{}; O=cached.offers||[]; DATA_READY=true; render();
     } else { render(); }
   }catch(e){ render(); }
   try{
@@ -447,8 +451,9 @@ addEventListener('hashchange',()=>{const v=$('#v');v.classList.remove('pt');void
     const [products,settings]=await Promise.all([prr.json(),srr.json()]);
     P=(Array.isArray(products)?products:[]).map(p=>({...p,id:+p.id}));
     S=settings||{}; DATA_READY=true; DATA_ERROR=false;
-    try{localStorage.setItem('an_products_cache_v1',JSON.stringify({products:P,settings:S,at:Date.now()}))}catch(e){}
-    cart=cart.filter(c=>P.some(p=>p.id===c.id)).map(({img,...c})=>c);saveC();render();
+    try{const r=await fetch('/api/offers',{cache:'no-store'});if(r.ok){const j=await r.json(),d=day();O=j.filter(f=>f.on&&(!f.start||f.start<=d)&&(!f.end||f.end>=d))}}catch(e){}
+    try{localStorage.setItem('an_products_cache_v1',JSON.stringify({products:P,settings:S,offers:O,at:Date.now()}))}catch(e){}
+    cart=cart.filter(c=>P.some(p=>p.id===c.id)).map(({img,...c})=>{const i=OPT.indexOf(c.opt);return i<0?c:{...c,unit:pr(P.find(p=>p.id===c.id),i).now}});saveC();render();
   }catch(e){
     DATA_ERROR=true;
     if(!P.length){DATA_READY=true;$('#v').innerHTML='<div class="empty">Could not load products. Please try again.</div>';}
