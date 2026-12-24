@@ -42,6 +42,7 @@ const ensureSeeded = async () => {
 // Offer dates follow Pakistan time (UTC+5).
 const today = () => new Date(Date.now() + 5*3600000).toISOString().slice(0,10);
 const liveOffer = (o) => o.on && (!o.start || o.start <= today()) && (!o.end || o.end >= today());
+const isBuyGet = (o) => o.type !== 'percent' && o.type !== 'flat';
 const productValues = (d) => ({
   name: text(d.name) || 'Unnamed Product', code: text(d.code), fabric: text(d.fabric), color: text(d.color),
   colors: Array.isArray(d.colors) ? d.colors.map(c => ({ name: text(c.name), images: Array.isArray(c.images) ? c.images.filter(Boolean).slice(0,4) : [] })).filter(c => c.name || c.images.length) : undefined,
@@ -178,8 +179,8 @@ export default async (req) => {
     if (method === 'POST') {
       const d = await readJson(req);
       if (!Array.isArray(d.offers)) return bad('Invalid offers',400);
-      const rows = d.offers.slice(0,50).map(o => ({ id: num(o.id), name: text(o.name).trim().slice(0,80), buy: Math.trunc(num(o.buy)), free: Math.trunc(num(o.free)), applies: o.applies === 'thaan' ? 'thaan' : 'suit', products: Array.isArray(o.products) ? o.products.map(num) : [], start: text(o.start), end: text(o.end), on: !!o.on }));
-      if (rows.some(o => !o.name || o.buy < 1 || o.free < 1 || o.buy + o.free > 20 || !o.products.length)) return bad('Name, Buy, Free and products are required',400);
+      const rows = d.offers.slice(0,50).map(o => ({ id: num(o.id), name: text(o.name).trim().slice(0,80), type: ['percent','flat'].includes(o.type) ? o.type : 'bxgy', value: num(o.value), buy: Math.trunc(num(o.buy)), free: Math.trunc(num(o.free)), applies: o.applies === 'thaan' ? 'thaan' : 'suit', products: Array.isArray(o.products) ? o.products.map(num) : [], start: text(o.start), end: text(o.end), on: !!o.on }));
+      if (rows.some(o => !o.name || (isBuyGet(o) ? o.buy < 1 || o.free < 1 || o.buy + o.free > 20 : o.value <= 0 || (o.type === 'percent' && o.value > 90)) || !o.products.length)) return bad('Check the offer: name, discount or Buy/Free, and at least one product are needed',400);
       await s.setJSON('offers',rows); return json(rows);
     }
   }
@@ -214,9 +215,10 @@ export default async (req) => {
         if (i.deal) {
           const o = offers.find(x => x.id === num(i.deal)), picks = Array.isArray(i.picks) ? i.picks.slice(0,20) : [];
           const found = picks.map(k => products.find(x => Number(x.id) === num(k.id)));
-          if (!o || !o.buy || picks.length !== o.buy + o.free || found.some(p => !p || p.stock === false || !o.products.includes(Number(p.id)))) { expired = true; return {unit_price:0,quantity:0}; }
+          if (!o || picks.length !== (isBuyGet(o) ? o.buy + o.free : 1) || found.some(p => !p || p.stock === false || !o.products.includes(Number(p.id)))) { expired = true; return {unit_price:0,quantity:0}; }
           const prices = found.map(p => { const r = Number(o.applies === 'thaan' ? p.thaan : p.suit), sp = Number(o.applies === 'thaan' ? p.sale_thaan : p.sale_suit); return p.sale_on && sp > 0 && sp < r ? sp : r; }).sort((a,b) => a-b);
-          return {product_id:num(picks[0].id), product:`Buy ${o.buy} Get ${o.free} Free - ${o.name}`, tone:'', option:`${o.applies === 'thaan' ? 'Thaan' : 'Suit'}: ${found.map((p,n) => `${p.name} (${text(picks[n].color)})`).join(', ')}`, unit_price:prices.slice(o.free).reduce((a,v) => a+v,0), quantity:Math.max(1,Math.trunc(num(i.quantity))||1)};
+          const unit = isBuyGet(o) ? prices.slice(o.free).reduce((a,v) => a+v,0) : Math.min(prices[0], Math.max(1, Math.round(o.type === 'flat' ? Number(o.applies === 'thaan' ? found[0].thaan : found[0].suit) - o.value : Number(o.applies === 'thaan' ? found[0].thaan : found[0].suit) * (100 - o.value) / 100)));
+          return {product_id:num(picks[0].id), product:`${isBuyGet(o) ? `Buy ${o.buy} Get ${o.free} Free` : o.type === 'flat' ? `Rs. ${o.value} OFF` : `${o.value}% OFF`} - ${o.name}`, tone:'', option:`${o.applies === 'thaan' ? 'Thaan' : 'Suit'}: ${found.map((p,n) => `${p.name} (${text(picks[n].color)})`).join(', ')}`, unit_price:unit, quantity:Math.max(1,Math.trunc(num(i.quantity))||1)};
         }
         const p = products.find(x => Number(x.id) === Number(i.product_id));
         const opt = text(i.option);
@@ -279,7 +281,7 @@ export default async (req) => {
     if (method === 'POST') {
       const d = await readJson(req);
       const prev = (await s.get('settings',{type:'json'})) || {};
-      const row = {id:1,hero_image:d.hero_image === undefined ? text(prev.hero_image) : text(d.hero_image),name:text(d.name)||DEFAULT_SETTINGS.name,tagline:text(d.tagline)||DEFAULT_SETTINGS.tagline,wa:text(d.wa),phone:text(d.phone),ig:text(d.ig),email:text(d.email),owner:text(d.owner),about_title:text(d.about_title)||DEFAULT_SETTINGS.about_title,about_text:text(d.about_text)||DEFAULT_SETTINGS.about_text,location:text(d.location),address:text(d.address),hours:text(d.hours)};
+      const row = {id:1,collections: Array.isArray(d.collections) ? d.collections.slice(0,20).map(c => ({name:text(c.name).trim().slice(0,40), image:text(c.image)})).filter(c => c.name) : (prev.collections || []),hero_image:d.hero_image === undefined ? text(prev.hero_image) : text(d.hero_image),name:text(d.name)||DEFAULT_SETTINGS.name,tagline:text(d.tagline)||DEFAULT_SETTINGS.tagline,wa:text(d.wa),phone:text(d.phone),ig:text(d.ig),email:text(d.email),owner:text(d.owner),about_title:text(d.about_title)||DEFAULT_SETTINGS.about_title,about_text:text(d.about_text)||DEFAULT_SETTINGS.about_text,location:text(d.location),address:text(d.address),hours:text(d.hours)};
       await s.setJSON('settings',row); return json(row);
     }
   }
