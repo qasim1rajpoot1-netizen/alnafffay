@@ -421,6 +421,8 @@ else{const a=JSON.parse(localStorage.getItem(K)||'null');if(!a){m.className='msg
 if(a.id!==i||a.pass!==p){m.className='msg e';m.textContent='Incorrect email/phone or password.';return}localStorage.setItem('an_user',JSON.stringify({name:a.name,id:a.id}));location.hash='#/shop';render()}}});
 addEventListener('hashchange',()=>{const v=$('#v');v.classList.remove('pt');void v.offsetWidth;v.classList.add('pt');render()});
 (async()=>{
+// Render the shell immediately. Do not wait for products/API so the page is never blank.
+try{render()}catch(e){console.error('Initial render failed',e)}
 const CACHE='alnafay_products_v2';
 try{const c=JSON.parse(localStorage.getItem(CACHE)||'null');if(c&&Array.isArray(c.products)&&c.products.length){P=c.products;S=c.settings||{};productsLoading=false;productsReady=true;render()}}catch(e){}
 try{const r=await fetch('/api/bootstrap',{cache:'no-store'});if(!r.ok)throw new Error('load');const d=await r.json();P=(Array.isArray(d.products)?d.products:[]).map(p=>({...p,id:+p.id}));S=d.settings||{};localStorage.setItem(CACHE,JSON.stringify({products:P,settings:S,at:Date.now()}));productsLoading=false;productsReady=true;cart=cart.filter(c=>P.some(p=>p.id===c.id)).map(({img,...c})=>c);saveC();render()}catch(e){productsLoading=false;if(!productsReady){$('#v').innerHTML='<div class="empty">Could not load products. Please refresh the page and try again.</div>';return}render()}
